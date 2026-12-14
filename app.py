@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
@@ -11,36 +12,45 @@ load_dotenv()
 app = FastAPI()
 client = genai.Client()
 
-# Create a stateful chat session
-chat = client.chats.create(
-    model="gemini-3.5-flash-lite",
-    config=types.GenerateContentConfig(
-        system_instruction="You are a helpful, concise assistant."
-    )
-)
+BASE_DIR = Path(__file__).resolve().parent
+
+class MessageItem(BaseModel):
+    role: str
+    text: str
 
 class ChatRequest(BaseModel):
     message: str
+    history: list[MessageItem] = []
 
 @app.get("/")
 def serve_ui():
-    return FileResponse("static/index.html")
+    return FileResponse(BASE_DIR / "static" / "index.html")
 
 @app.post("/chat")
 def handle_chat(req: ChatRequest):
     try:
-        response = chat.send_message(req.message)
+        # Rebuild conversation history for stateless serverless execution
+        contents = [
+            types.Content(
+                role=item.role,
+                parts=[types.Part.from_text(text=item.text)]
+            )
+            for item in req.history
+        ]
+        contents.append(
+            types.Content(
+                role="user",
+                parts=[types.Part.from_text(text=req.message)]
+            )
+        )
+
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction="You are a helpful, concise assistant."
+            )
+        )
         return {"reply": response.text}
     except Exception as e:
         return {"error": str(e)}
-
-@app.post("/reset")
-def reset_chat():
-    global chat
-    chat = client.chats.create(
-        model="gemini-3.5-flash-lite",
-        config=types.GenerateContentConfig(
-            system_instruction="You are a helpful, concise assistant."
-        )
-    )
-    return {"status": "reset"}

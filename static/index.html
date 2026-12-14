@@ -288,13 +288,14 @@
     </div>
   </div>
 
-  <script>
+<script>
     const form = document.getElementById("chat-form");
     const input = document.getElementById("user-input");
     const messages = document.getElementById("messages");
     const sendBtn = document.getElementById("send-btn");
     const resetBtn = document.getElementById("reset-btn");
 
+    let chatHistory = [];
     marked.setOptions({ breaks: true, gfm: true });
 
     function appendMessage(content, role, isHtml = false) {
@@ -343,13 +344,15 @@
         const res = await fetch("/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text })
+          body: JSON.stringify({ message: text, history: chatHistory })
         });
         const data = await res.json();
 
         if (data.reply) {
           loadingBubble.innerHTML = marked.parse(data.reply);
           loadingBubble.querySelectorAll("pre code").forEach((block) => hljs.highlightElement(block));
+          chatHistory.push({ role: "user", text: text });
+          chatHistory.push({ role: "model", text: data.reply });
         } else {
           loadingBubble.parentElement.classList.add("error");
           loadingBubble.textContent = `Error: ${data.error}`;
@@ -364,8 +367,8 @@
       }
     });
 
-    resetBtn.addEventListener("click", async () => {
-      await fetch("/reset", { method: "POST" });
+    resetBtn.addEventListener("click", () => {
+      chatHistory = [];
       messages.innerHTML = `
         <div class="msg-row bot">
           <div class="avatar">AI</div>
