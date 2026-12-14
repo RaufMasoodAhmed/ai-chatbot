@@ -3,6 +3,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from google import genai
 from google.genai import types
@@ -13,6 +14,9 @@ app = FastAPI()
 client = genai.Client()
 
 BASE_DIR = Path(__file__).resolve().parent
+
+# Serve all files inside the static/ folder (such as icon.png) at /static/...
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 class MessageItem(BaseModel):
     role: str
@@ -29,7 +33,6 @@ def serve_ui():
 @app.post("/chat")
 def handle_chat(req: ChatRequest):
     try:
-        # Rebuild conversation history for stateless serverless execution
         contents = [
             types.Content(
                 role=item.role,
